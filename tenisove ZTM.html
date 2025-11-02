@@ -1,0 +1,385 @@
+ <!doctype html>
+<html lang="sk">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tenisové ZTM 2025/26</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      box-sizing: border-box;
+    }
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+  <script src="/_sdk/element_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="bg-gradient-to-br from-indigo-50 to-blue-100 p-6">
+  <div class="max-w-7xl mx-auto">
+   <h1 class="text-4xl font-bold text-center text-indigo-900 mb-4">Tenisové ZTM 2025/26</h1><!-- Výber kola -->
+   <div class="bg-white rounded-lg shadow-lg p-4 mb-6">
+    <div class="flex items-center justify-between flex-wrap gap-4">
+     <div class="flex items-center gap-4"><label class="text-lg font-semibold text-gray-700">Aktuálne kolo:</label> <select id="round-selector" class="text-lg border border-gray-300 rounded px-3 py-2" onchange="changeRound()"> <!-- Kola 1-20 --> </select>
+     </div>
+     <div class="flex gap-2"><button onclick="showFinalTable()" class="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg font-semibold" id="final-table-btn">Tabuľka po 1. kole</button> <button onclick="exportData()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg">Export</button> <button onclick="importData()" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg">Import</button>
+     </div>
+    </div>
+   </div><!-- Tabuľky skupín pre aktuálne kolo -->
+   <div id="round-tables" class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8"><!-- Skupina A -->
+    <div class="bg-white rounded-lg shadow-lg p-6">
+     <h2 class="text-2xl font-bold text-indigo-700 mb-4">Skupina A</h2>
+     <div id="group-a-table"></div>
+     <div class="mt-4"><label class="block text-sm font-medium text-gray-700 mb-2">Poznámky (kto za koho hral):</label> <textarea id="notes-a" class="w-full border border-gray-300 rounded px-3 py-2 text-sm" rows="3" placeholder="Napríklad: Novák hral za Kováča..." onchange="saveNotes('A', this.value)"></textarea>
+     </div>
+    </div><!-- Skupina B -->
+    <div class="bg-white rounded-lg shadow-lg p-6">
+     <h2 class="text-2xl font-bold text-blue-700 mb-4">Skupina B</h2>
+     <div id="group-b-table"></div>
+     <div class="mt-4"><label class="block text-sm font-medium text-gray-700 mb-2">Poznámky (kto za koho hral):</label> <textarea id="notes-b" class="w-full border border-gray-300 rounded px-3 py-2 text-sm" rows="3" placeholder="Napríklad: Novák hral za Kováča..." onchange="saveNotes('B', this.value)"></textarea>
+     </div>
+    </div><!-- Skupina C -->
+    <div class="bg-white rounded-lg shadow-lg p-6">
+     <h2 class="text-2xl font-bold text-purple-700 mb-4">Skupina C</h2>
+     <div id="group-c-table"></div>
+     <div class="mt-4"><label class="block text-sm font-medium text-gray-700 mb-2">Poznámky (kto za koho hral):</label> <textarea id="notes-c" class="w-full border border-gray-300 rounded px-3 py-2 text-sm" rows="3" placeholder="Napríklad: Novák hral za Kováča..." onchange="saveNotes('C', this.value)"></textarea>
+     </div>
+    </div>
+   </div><!-- Konečná Tabuľka -->
+   <div id="final-table-container" class="bg-white rounded-lg shadow-xl p-6" style="display: none;">
+    <h2 id="final-table-header" class="text-3xl font-bold text-green-700 mb-6 text-center">Konečná Tabuľka</h2>
+    <div class="mb-4 text-center"><button onclick="hideFinalTable()" class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded">Späť na kola</button>
+    </div>
+    <div id="final-table"></div>
+   </div>
+  </div><!-- Import/Export Modal -->
+  <div id="import-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" style="display: none;">
+   <div class="bg-white rounded-lg p-6 max-w-2xl w-full mx-4 max-h-96 overflow-y-auto">
+    <h3 class="text-xl font-bold mb-4">Import/Export dát</h3><textarea id="data-textarea" class="w-full border border-gray-300 rounded px-3 py-2 text-sm" rows="10" placeholder="Vložte JSON dáta pre import..."></textarea>
+    <div class="flex gap-2 mt-4"><button onclick="performImport()" class="flex-1 bg-purple-600 hover:bg-purple-700 text-white py-2 px-4 rounded">Importovať</button> <button onclick="closeImportModal()" class="flex-1 bg-gray-500 hover:bg-gray-600 text-white py-2 px-4 rounded">Zavrieť</button>
+    </div>
+   </div>
+  </div>
+  <script>
+    let allPlayers = [];
+    let allNotes = {};
+    let currentRound = 1;
+
+    const groupPointsMap = {
+      'A': [12, 11, 10, 9],
+      'B': [8, 7, 6, 5],
+      'C': [4, 3, 2, 1]
+    };
+
+    const scoreOptions = ['3-0', '2-1', '1-2', '0-3'];
+
+    // Funkcia na normalizáciu mien (odstránenie diakritiky)
+    function normalizeName(name) {
+      return name.toLowerCase()
+        .replace(/[áä]/g, 'a')
+        .replace(/[éě]/g, 'e')
+        .replace(/[íì]/g, 'i')
+        .replace(/[óô]/g, 'o')
+        .replace(/[úů]/g, 'u')
+        .replace(/[ýÿ]/g, 'y')
+        .replace(/[čć]/g, 'c')
+        .replace(/[ďđ]/g, 'd')
+        .replace(/[ľĺ]/g, 'l')
+        .replace(/[ňń]/g, 'n')
+        .replace(/[řŕ]/g, 'r')
+        .replace(/[šś]/g, 's')
+        .replace(/[ťţ]/g, 't')
+        .replace(/[žź]/g, 'z')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    // Funkcia na výpočet skóre hodnoty pre zoradenie
+    function getScoreValue(score) {
+      const scoreMap = { '3-0': 4, '2-1': 3, '1-2': 2, '0-3': 1 };
+      return scoreMap[score] || 0;
+    }
+
+    // Lokálne uloženie dát
+    function saveToLocalStorage() {
+      localStorage.setItem('tenisZTM_players', JSON.stringify(allPlayers));
+      localStorage.setItem('tenisZTM_notes', JSON.stringify(allNotes));
+    }
+
+    function loadFromLocalStorage() {
+      const savedPlayers = localStorage.getItem('tenisZTM_players');
+      const savedNotes = localStorage.getItem('tenisZTM_notes');
+      
+      if (savedPlayers) {
+        allPlayers = JSON.parse(savedPlayers);
+      }
+      
+      if (savedNotes) {
+        allNotes = JSON.parse(savedNotes);
+      }
+    }
+
+    function initializeApp() {
+      // Načítanie uložených dát
+      loadFromLocalStorage();
+      
+      // Inicializácia výberu kôl
+      const roundSelector = document.getElementById('round-selector');
+      for (let i = 1; i <= 20; i++) {
+        const option = document.createElement('option');
+        option.value = i;
+        option.textContent = `Kolo ${i}`;
+        if (i === 1) option.selected = true;
+        roundSelector.appendChild(option);
+      }
+
+      renderCurrentRound();
+    }
+
+    function changeRound() {
+      currentRound = parseInt(document.getElementById('round-selector').value);
+      
+      // Aktualizácia textu tlačidla
+      const finalTableBtn = document.getElementById('final-table-btn');
+      finalTableBtn.textContent = `Tabuľka po ${currentRound}. kole`;
+      
+      renderCurrentRound();
+    }
+
+    function showFinalTable() {
+      document.getElementById('round-tables').style.display = 'none';
+      document.getElementById('final-table-container').style.display = 'block';
+      renderFinalTable();
+    }
+
+    function hideFinalTable() {
+      document.getElementById('round-tables').style.display = 'grid';
+      document.getElementById('final-table-container').style.display = 'none';
+    }
+
+    function renderCurrentRound() {
+      renderGroupTable('A');
+      renderGroupTable('B');
+      renderGroupTable('C');
+      loadNotes();
+    }
+
+    function loadNotes() {
+      const noteKey = `${currentRound}`;
+      document.getElementById('notes-a').value = allNotes[`${noteKey}-A`] || '';
+      document.getElementById('notes-b').value = allNotes[`${noteKey}-B`] || '';
+      document.getElementById('notes-c').value = allNotes[`${noteKey}-C`] || '';
+    }
+
+    function saveNotes(group, notes) {
+      const noteKey = `${currentRound}-${group}`;
+      allNotes[noteKey] = notes;
+      saveToLocalStorage();
+    }
+
+    function renderGroupTable(group) {
+      const container = document.getElementById(`group-${group.toLowerCase()}-table`);
+      const players = allPlayers.filter(p => p.group === group && p.round === currentRound).sort((a, b) => a.position - b.position);
+      
+      let html = '<table class="w-full text-sm"><thead><tr class="border-b-2 border-gray-300"><th class="text-left py-2">Pos</th><th class="text-left py-2">Hráč</th><th class="text-center py-2">Body</th><th class="text-center py-2">Skóre</th></tr></thead><tbody>';
+      
+      for (let i = 0; i < 4; i++) {
+        const player = players[i];
+        const position = i + 1;
+        const fixedPoints = groupPointsMap[group][i];
+        
+        if (player) {
+          html += `<tr class="border-b border-gray-200" data-player-id="${player.id}">
+            <td class="py-2 font-bold">${position}</td>
+            <td class="py-2"><input type="text" value="${player.player_name}" class="w-full border-none bg-transparent focus:outline-none focus:ring-2 focus:ring-indigo-300 rounded px-1" onchange="updatePlayerName('${player.id}', this.value)"></td>
+            <td class="text-center py-2 font-bold text-green-600">${fixedPoints}</td>
+            <td class="text-center py-2">
+              <select onchange="updatePlayerScore('${player.id}', this.value)" class="text-sm border border-gray-300 rounded px-2 py-1">
+                <option value="">-</option>
+                ${scoreOptions.map(score => `<option value="${score}" ${player.score === score ? 'selected' : ''}>${score}</option>`).join('')}
+              </select>
+            </td>
+          </tr>`;
+        } else {
+          html += `<tr class="border-b border-gray-200">
+            <td class="py-2 font-bold">${position}</td>
+            <td class="py-2"><button onclick="addPlayer('${group}', ${position}, ${fixedPoints})" class="text-indigo-600 hover:text-indigo-800 text-sm">+ Pridať hráča</button></td>
+            <td class="text-center py-2 font-bold text-green-600">${fixedPoints}</td>
+            <td class="text-center py-2">-</td>
+          </tr>`;
+        }
+      }
+      
+      html += '</tbody></table>';
+      container.innerHTML = html;
+    }
+
+    function renderFinalTable() {
+      const container = document.getElementById('final-table');
+      const header = document.getElementById('final-table-header');
+      
+      // Aktualizácia názvu tabuľky
+      header.textContent = `Tabuľka po ${currentRound}. kole`;
+      
+      // Zoskupenie hráčov podľa normalizovaného mena - iba do aktuálneho kola
+      const playerStats = {};
+      
+      allPlayers.filter(player => player.round <= currentRound).forEach(player => {
+        const normalizedName = player.normalized_name;
+        if (!playerStats[normalizedName]) {
+          playerStats[normalizedName] = {
+            name: player.player_name,
+            totalPoints: 0,
+            participations: 0,
+            bestScore: 0,
+            rounds: []
+          };
+        }
+        
+        playerStats[normalizedName].totalPoints += player.points;
+        playerStats[normalizedName].participations++;
+        playerStats[normalizedName].bestScore = Math.max(playerStats[normalizedName].bestScore, getScoreValue(player.score));
+        playerStats[normalizedName].rounds.push({
+          round: player.round,
+          group: player.group,
+          position: player.position,
+          points: player.points,
+          score: player.score
+        });
+      });
+
+      // Konverzia na pole a zoradenie
+      const sortedPlayers = Object.values(playerStats).sort((a, b) => {
+        // 1. Najviac bodov
+        if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
+        // 2. Viac účastí
+        if (b.participations !== a.participations) return b.participations - a.participations;
+        // 3. Lepšie najlepšie skóre
+        return b.bestScore - a.bestScore;
+      });
+      
+      let html = '<div class="overflow-x-auto"><table class="w-full"><thead><tr class="border-b-2 border-gray-300"><th class="text-left py-3">Pos</th><th class="text-left py-3">Hráč</th><th class="text-center py-3">Celkom bodov</th><th class="text-center py-3">Účastí</th><th class="text-center py-3">Najlepšie skóre</th><th class="text-center py-3">Kola</th></tr></thead><tbody>';
+      
+      sortedPlayers.forEach((player, index) => {
+        const bestScoreText = ['', '0-3', '1-2', '2-1', '3-0'][player.bestScore] || '-';
+        const roundsList = player.rounds.map(r => `${r.round}(${r.group}${r.position})`).join(', ');
+        
+        html += `<tr class="border-b border-gray-200 ${index < 3 ? 'bg-green-50' : ''}">
+          <td class="py-3 font-bold">${index + 1}</td>
+          <td class="py-3 font-semibold">${player.name}</td>
+          <td class="text-center py-3 font-bold text-green-700">${player.totalPoints}</td>
+          <td class="text-center py-3">${player.participations}</td>
+          <td class="text-center py-3">${bestScoreText}</td>
+          <td class="text-center py-3 text-xs">${roundsList}</td>
+        </tr>`;
+      });
+      
+      html += '</tbody></table></div>';
+      container.innerHTML = html;
+    }
+
+    function addPlayer(group, position, points) {
+      const playerName = `Hráč ${allPlayers.filter(p => p.group === group && p.round === currentRound).length + 1}`;
+      const normalizedName = normalizeName(playerName);
+      
+      const newPlayer = {
+        id: `${currentRound}-${group}-${position}-${Date.now()}`,
+        round: currentRound,
+        group: group,
+        player_name: playerName,
+        normalized_name: normalizedName,
+        position: position,
+        points: points,
+        score: ""
+      };
+
+      allPlayers.push(newPlayer);
+      saveToLocalStorage();
+      renderCurrentRound();
+      showMessage("Hráč úspešne pridaný!");
+    }
+
+    function updatePlayerName(playerId, newName) {
+      const player = allPlayers.find(p => p.id === playerId);
+      if (!player) return;
+
+      player.player_name = newName;
+      player.normalized_name = normalizeName(newName);
+      saveToLocalStorage();
+    }
+
+    function updatePlayerScore(playerId, score) {
+      const player = allPlayers.find(p => p.id === playerId);
+      if (!player) return;
+
+      player.score = score;
+      saveToLocalStorage();
+    }
+
+    function exportData() {
+      const data = {
+        players: allPlayers,
+        notes: allNotes,
+        exportDate: new Date().toISOString()
+      };
+      
+      const dataStr = JSON.stringify(data, null, 2);
+      document.getElementById('data-textarea').value = dataStr;
+      document.getElementById('import-modal').style.display = 'flex';
+      
+      // Automatické kopírovanie do schránky
+      navigator.clipboard.writeText(dataStr).then(() => {
+        showMessage("Dáta skopírované do schránky!");
+      }).catch(() => {
+        showMessage("Dáta pripravené na kopírovanie v okne.");
+      });
+    }
+
+    function importData() {
+      document.getElementById('data-textarea').value = '';
+      document.getElementById('import-modal').style.display = 'flex';
+    }
+
+    function performImport() {
+      try {
+        const dataStr = document.getElementById('data-textarea').value;
+        const data = JSON.parse(dataStr);
+        
+        if (data.players && Array.isArray(data.players)) {
+          allPlayers = data.players;
+        }
+        
+        if (data.notes && typeof data.notes === 'object') {
+          allNotes = data.notes;
+        }
+        
+        saveToLocalStorage();
+        renderCurrentRound();
+        closeImportModal();
+        showMessage("Dáta úspešne importované!");
+      } catch (error) {
+        showMessage("Chyba pri importovaní dát. Skontrolujte formát JSON.");
+      }
+    }
+
+    function closeImportModal() {
+      document.getElementById('import-modal').style.display = 'none';
+    }
+
+    function showMessage(message) {
+      const toast = document.createElement('div');
+      toast.className = 'fixed top-4 right-4 bg-indigo-600 text-white px-6 py-3 rounded-lg shadow-lg z-50';
+      toast.textContent = message;
+      document.body.appendChild(toast);
+      setTimeout(() => toast.remove(), 3000);
+    }
+
+    // Inicializácia aplikácie
+    initializeApp();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'99847fcec436324f',t:'MTc2MjA5NTYwMy4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
